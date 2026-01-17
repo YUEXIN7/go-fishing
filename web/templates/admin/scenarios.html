@@ -1,0 +1,60 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Scenarios - Admin</title>
+  <style>
+    body { font-family: sans-serif; padding: 24px; }
+    table { border-collapse: collapse; width: 100%; margin-top: 16px; }
+    th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
+    th { background: #f4f4f4; }
+    a { text-decoration: none; color: #0366d6; }
+  </style>
+</head>
+<body>
+  <h1>Scenario Management</h1>
+  <p>This page lists all phishing simulation scenarios.</p>
+
+  <table>
+  <tr>
+    <th>ID</th>
+    <th>Name</th>
+    <th>Template</th>
+    <th>Status</th>
+    <th>Simulation Link</th>
+    <th>Visits</th>
+    <th>Submits</th>
+    <th>Submit Rate</th>
+    <th>Actions</th>
+  </tr>
+
+  {{if .Rows}}
+    {{range .Rows}}
+    <tr>
+      <td>{{.ID}}</td>
+      <td>{{.Name}}</td>
+      <td>{{.Template}}</td>
+      <td>{{.Status}}</td>
+      <td><a href="{{.ViewURL}}">{{.ViewURL}}</a></td>
+      <td>{{.Visits}}</td>
+      <td>{{.Submits}}</td>
+      <td>{{printf "%.1f%%" .RatePct}}</td>
+      <td>
+        <a href="{{.ViewURL}}">View</a> |
+        <a href="#">{{.Action}}</a>
+      </td>
+    </tr>
+    {{end}}
+  {{else}}
+    <tr>
+      <td colspan="9">No scenarios found.</td>
+    </tr>
+  {{end}}
+</table>
+
+
+  <p style="margin-top: 24px;">
+    <a href="/admin">← Back to Admin Home</a>
+  </p>
+</body>
+</html>

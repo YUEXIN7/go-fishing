@@ -1,0 +1,34 @@
+<h2 class="section-title">Detections</h2>
+<p class="hint">Explainable rule-based findings and risk scores.</p>
+
+<table class="table">
+  <tr>
+    <th class="col-id">Scenario ID</th>
+    <th class="col-risk">Risk</th>
+    <th>Findings</th>
+  </tr>
+
+  {{if .Alerts}}
+    {{range .Alerts}}
+    <tr>
+      <td class="col-id">{{.ScenarioID}}</td>
+      <td class="col-risk mono">{{.RiskScore}}/100</td>
+      <td class="wrap">
+        <ul class="findings">
+          {{range .Findings}}
+            <li>
+              <span class="badge">{{.RuleID}} ({{.Severity}})</span>
+              <span>{{.Message}}</span>
+            </li>
+          {{end}}
+        </ul>
+      </td>
+    </tr>
+    {{end}}
+  {{else}}
+    <tr>
+      <td colspan="3" class="hint">No detections yet. Generate more events to trigger rules.</td>
+    </tr>
+  {{end}}
+</table>
+

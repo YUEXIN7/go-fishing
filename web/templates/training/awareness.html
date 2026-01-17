@@ -1,0 +1,37 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Security Awareness</title>
+  <style>
+    body { font-family: sans-serif; background:#f6f7f9; padding: 40px; }
+    .card { max-width: 720px; margin: 0 auto; background: #fff; border:1px solid #ddd; border-radius: 10px; padding: 22px; }
+    ul { margin-top: 10px; }
+    .muted { color:#666; }
+    a { color:#0366d6; text-decoration:none; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Security Awareness Simulation</h2>
+    <p class="muted">
+      This page is part of an <b>authorized phishing simulation</b> for training purposes.
+      No real credentials were stored.
+    </p>
+
+    <h3>What to check next time</h3>
+    <ul>
+      <li>Verify the URL/domain carefully (typos, unexpected subdomains).</li>
+      <li>Be cautious with urgent language or unusual requests.</li>
+      <li>Check whether you expected this login prompt.</li>
+      <li>Use MFA and password managers where possible.</li>
+    </ul>
+
+    <p class="muted">Scenario ID: {{.ScenarioID}}</p>
+
+    <p>
+      <a href="/admin/scenarios">← Back to Scenario Management</a>
+    </p>
+  </div>
+</body>
+</html>
