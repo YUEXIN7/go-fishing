@@ -1,34 +1,374 @@
-<h2 class="section-title">Detections</h2>
-<p class="hint">Explainable rule-based findings and risk scores.</p>
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Reports - Admin</title>
+  <style>
+    body { font-family: sans-serif; padding: 24px; }
+    h1 { margin-bottom: 6px; }
+    .muted { color: #666; margin-top: 6px; }
 
-<table class="table">
-  <tr>
-    <th class="col-id">Scenario ID</th>
-    <th class="col-risk">Risk</th>
-    <th>Findings</th>
-  </tr>
+    a { text-decoration: none; color: #0366d6; }
+    a:hover { text-decoration: underline; }
 
-  {{if .Alerts}}
-    {{range .Alerts}}
+    /* tables */
+    .table { border-collapse: collapse; width: 100%; margin-top: 16px; }
+    .table th, .table td { border: 1px solid #ccc; padding: 10px; text-align: left; vertical-align: top; }
+    .table th { background: #f4f4f4; }
+
+    /* --- Detections UI polish --- */
+    .section-title { margin-top: 40px; }
+    .hint { color:#666; margin-top: 6px; }
+
+    .col-id { width: 260px; white-space: nowrap; }
+    .col-risk { width: 110px; white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+
+    .findings { margin: 0; padding-left: 18px; }
+    .findings li { margin: 6px 0; line-height: 1.35; }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #eef2ff;
+      border: 1px solid #c7d2fe;
+      font-weight: 700;
+      font-size: 12px;
+      margin-right: 8px;
+      white-space: nowrap;
+    }
+
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+    .wrap { word-break: break-word; overflow-wrap: anywhere; }
+
+    /* toolbar */
+    .toolbar { margin-top: 14px; display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
+    .pill {
+      display:inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid #ddd;
+      background: #fafafa;
+      font-size: 13px;
+      color:#333;
+    }
+
+    /* summary (management style) */
+    .summary {
+      margin-top: 16px;
+      border: 1px solid #ddd;
+      border-radius: 14px;
+      background: #fff;
+      padding: 14px 16px;
+    }
+    .summary-head {
+      display:flex;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+    .summary-title {
+      display:flex;
+      gap: 10px;
+      align-items:center;
+      flex-wrap:wrap;
+    }
+    .risk-badge {
+      display:inline-block;
+      padding: 6px 10px;
+      border-radius: 999px;
+      border: 1px solid #ddd;
+      background: #fafafa;
+      font-weight: 800;
+      font-size: 12px;
+      letter-spacing: .3px;
+    }
+    .risk-badge[data-level="LOW"] { border-color:#b7ebc6; background:#f0fff4; }
+    .risk-badge[data-level="MEDIUM"] { border-color:#ffe58f; background:#fffbe6; }
+    .risk-badge[data-level="HIGH"] { border-color:#ffccc7; background:#fff1f0; }
+    .risk-badge[data-level="CRITICAL"] { border-color:#ff7875; background:#fff1f0; }
+
+    .exec-note {
+      margin-top: 10px;
+      color:#333;
+      line-height: 1.45;
+      background:#fafafa;
+      border: 1px solid #eee;
+      padding: 10px 12px;
+      border-radius: 12px;
+    }
+
+    .kpis {
+      margin-top: 12px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(200px, 1fr));
+      gap: 12px;
+    }
+    .kpi {
+      border: 1px solid #eee;
+      border-radius: 12px;
+      padding: 12px 14px;
+      background: #fff;
+    }
+    .kpi .label { color:#666; font-size: 12px; }
+    .kpi .value { font-size: 22px; font-weight: 800; margin-top: 6px; }
+    .kpi .sub { color:#666; font-size: 12px; margin-top: 6px; line-height: 1.35; }
+    .kpi .sub strong { color:#333; }
+
+    /* status bars */
+    .bar {
+      height: 10px;
+      border-radius: 999px;
+      background: #f2f2f2;
+      border: 1px solid #eee;
+      overflow:hidden;
+      margin-top: 8px;
+    }
+    .bar > span {
+      display:block;
+      height:100%;
+      background: #8ab4f8;
+      width: 0%;
+    }
+
+    .two-col {
+      margin-top: 12px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .mini {
+      border: 1px solid #eee;
+      border-radius: 12px;
+      padding: 12px 14px;
+      background:#fff;
+    }
+    .mini h3 { margin: 0 0 8px; font-size: 14px; }
+    .mini ol { margin: 0; padding-left: 18px; }
+    .mini li { margin: 6px 0; line-height: 1.35; }
+  </style>
+</head>
+
+<body>
+  <h1>Reports</h1>
+  <p class="muted">Aggregated events (visit/submit/education_view). No credentials are stored. Unique is device-level (IP hash + UA).</p>
+
+  <!-- Toolbar -->
+  <div class="toolbar">
+    <div class="muted">
+      Range:
+      <a href="/admin/reports?range=1h">1h</a> ·
+      <a href="/admin/reports?range=24h">24h</a> ·
+      <a href="/admin/reports?range=7d">7d</a> ·
+      <a href="/admin/reports?range=all">All</a>
+      <span class="pill">Current: <span class="mono">{{if .Range}}{{.Range}}{{else}}all{{end}}</span></span>
+    </div>
+
+    <div class="muted">
+      Export:
+      <a href="/admin/reports.csv?range={{if .Range}}{{.Range}}{{else}}all{{end}}">CSV</a>
+    </div>
+  </div>
+
+  <!-- Summary -->
+  <div class="summary">
+    <div class="summary-head">
+      <div class="summary-title">
+        <span class="pill">Executive summary</span>
+        <span class="risk-badge" data-level="{{.Summary.RiskLevel}}">
+          Risk: {{.Summary.RiskLabel}} · <span class="mono">{{.Summary.MaxRiskScore}}/100</span>
+        </span>
+        <span class="pill">Scenarios: <span class="mono">{{.Summary.ActiveScenarios}}</span>/<span class="mono">{{.Summary.ScenariosCount}}</span> active</span>
+      </div>
+
+      <div class="pill">Window: <span class="mono">{{if .Range}}{{.Range}}{{else}}all{{end}}</span></div>
+    </div>
+
+    <div class="exec-note">
+      {{.Summary.ExecutiveNote}}
+    </div>
+
+    <div class="kpis">
+      <div class="kpi">
+        <div class="label">Visits</div>
+        <div class="value">{{.Summary.TotalVisits}}</div>
+        <div class="sub">
+          <strong>Unique visitors:</strong> <span class="mono">{{.Summary.UniqueVisitors}}</span><br/>
+          Total page views in this window.
+        </div>
+      </div>
+
+      <div class="kpi">
+        <div class="label">Submits</div>
+        <div class="value">{{.Summary.TotalSubmits}}</div>
+        <div class="sub">
+          <strong>Unique submitters:</strong> <span class="mono">{{.Summary.UniqueSubmitters}}</span><br/>
+          Overall submit rate: <span class="mono">{{printf "%.1f%%" .Summary.OverallSubmitRate}}</span>
+          <!-- 改动点 1：不用 style 内联模板，改 data-width -->
+          <div class="bar" data-width="{{printf "%.0f" .Summary.OverallSubmitRate}}"><span></span></div>
+        </div>
+      </div>
+
+      <div class="kpi">
+        <div class="label">Education views</div>
+        <div class="value">{{.Summary.TotalEducationViews}}</div>
+        <div class="sub">
+          <strong>Unique viewers:</strong> <span class="mono">{{.Summary.UniqueEducationViewers}}</span><br/>
+          Overall education rate: <span class="mono">{{printf "%.1f%%" .Summary.OverallEduRate}}</span>
+          <!-- 改动点 2：不用 style 内联模板，改 data-width -->
+          <div class="bar" data-width="{{printf "%.0f" .Summary.OverallEduRate}}"><span></span></div>
+        </div>
+      </div>
+
+      <div class="kpi">
+        <div class="label">Max risk score</div>
+        <div class="value"><span class="mono">{{.Summary.MaxRiskScore}}/100</span></div>
+        <div class="sub">
+          Highest scenario risk in this window.
+        </div>
+      </div>
+    </div>
+
+    <div class="two-col">
+      <div class="mini">
+        <h3>Top submit rate</h3>
+        {{if .Summary.TopSubmitRate}}
+          <ol>
+            {{range .Summary.TopSubmitRate}}
+              <li>
+                {{if .ScenarioName}}{{.ScenarioName}}{{else}}{{.ScenarioID}}{{end}}
+                — <span class="mono">{{printf "%.1f%%" .RatePct}}</span>
+                ({{.Submits}}/{{.Visits}})
+              </li>
+            {{end}}
+          </ol>
+        {{else}}
+          <p class="hint">No data yet.</p>
+        {{end}}
+      </div>
+
+      <div class="mini">
+        <h3>Top risk</h3>
+        {{if .Summary.TopRisk}}
+          <ol>
+            {{range .Summary.TopRisk}}
+              <li>
+                {{with $name := index $.ScenarioNames .ScenarioID}}
+                  {{$name}}
+                {{else}}
+                  {{.ScenarioID}}
+                {{end}}
+                — <span class="mono">{{.RiskScore}}/100</span>
+              </li>
+            {{end}}
+          </ol>
+        {{else}}
+          <p class="hint">No detections yet.</p>
+        {{end}}
+      </div>
+    </div>
+  </div>
+
+  <!-- Stats table -->
+  <table class="table">
     <tr>
-      <td class="col-id">{{.ScenarioID}}</td>
-      <td class="col-risk mono">{{.RiskScore}}/100</td>
-      <td class="wrap">
-        <ul class="findings">
-          {{range .Findings}}
-            <li>
-              <span class="badge">{{.RuleID}} ({{.Severity}})</span>
-              <span>{{.Message}}</span>
-            </li>
+      <th>Scenario</th>
+      <th>Visits</th>
+      <th>Unique Visits</th>
+      <th>Submits</th>
+      <th>Unique Submits</th>
+      <th>Submit Rate</th>
+      <th>Education Views</th>
+      <th>Unique Education</th>
+      <th>Education Rate</th>
+    </tr>
+
+    {{if .Rows}}
+      {{range .Rows}}
+      <tr>
+        <td>
+          {{if .ScenarioName}}
+            {{.ScenarioName}}
+          {{else}}
+            {{.ScenarioID}}
           {{end}}
-        </ul>
-      </td>
-    </tr>
+        </td>
+        <td>{{.Visits}}</td>
+        <td>{{.UniqueVisits}}</td>
+        <td>{{.Submits}}</td>
+        <td>{{.UniqueSubmits}}</td>
+        <td>{{printf "%.1f%%" .RatePct}}</td>
+        <td>{{.EducationViews}}</td>
+        <td>{{.UniqueEducationViews}}</td>
+        <td>{{printf "%.1f%%" .EduRatePct}}</td>
+      </tr>
+      {{end}}
+    {{else}}
+      <tr>
+        <td colspan="9" class="muted">No stats yet. Generate some visits/submits.</td>
+      </tr>
     {{end}}
-  {{else}}
-    <tr>
-      <td colspan="3" class="hint">No detections yet. Generate more events to trigger rules.</td>
-    </tr>
-  {{end}}
-</table>
+  </table>
 
+  <p style="margin-top: 18px;">
+    <a href="/admin">← Back to Admin Home</a>
+  </p>
+
+  <!-- Detections table -->
+  <h2 class="section-title">Detections</h2>
+  <p class="hint">Explainable rule-based findings and risk scores.</p>
+
+  <table class="table">
+    <tr>
+      <th class="col-id">Scenario</th>
+      <th class="col-risk">Risk</th>
+      <th>Findings</th>
+    </tr>
+
+    {{if .Alerts}}
+      {{range .Alerts}}
+      <tr>
+        <td class="col-id">
+          {{with $name := index $.ScenarioNames .ScenarioID}}
+            {{$name}}
+          {{else}}
+            {{.ScenarioID}}
+          {{end}}
+        </td>
+        <td class="col-risk mono">{{.RiskScore}}/100</td>
+        <td class="wrap">
+          <ul class="findings">
+            {{range .Findings}}
+              <li>
+                <span class="badge">{{.RuleID}} ({{.Severity}})</span>
+                <span>{{.Message}}</span>
+              </li>
+            {{end}}
+          </ul>
+        </td>
+      </tr>
+      {{end}}
+    {{else}}
+      <tr>
+        <td colspan="3" class="hint">No detections yet. Generate more events to trigger rules.</td>
+      </tr>
+    {{end}}
+  </table>
+
+  <!-- 小脚本：把 data-width 应用到进度条宽度（避免 VS Code CSS 报错） -->
+  <script>
+    (function () {
+      var bars = document.querySelectorAll('.bar[data-width]');
+      for (var i = 0; i < bars.length; i++) {
+        var w = parseFloat(bars[i].getAttribute('data-width') || '0');
+        if (isNaN(w)) w = 0;
+        if (w < 0) w = 0;
+        if (w > 100) w = 100;
+        var span = bars[i].querySelector('span');
+        if (span) span.style.width = w + '%';
+      }
+    })();
+  </script>
+</body>
+</html>

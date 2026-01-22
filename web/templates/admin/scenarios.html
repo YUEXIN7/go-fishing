@@ -5,53 +5,64 @@
   <title>Scenarios - Admin</title>
   <style>
     body { font-family: sans-serif; padding: 24px; }
+    h1 { margin-top: 0; }
+    .muted { color: #666; font-size: 14px; }
     table { border-collapse: collapse; width: 100%; margin-top: 16px; }
-    th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
+    th, td { border: 1px solid #ccc; padding: 8px; text-align: left; vertical-align: top; }
     th { background: #f4f4f4; }
     a { text-decoration: none; color: #0366d6; }
+    .status-active { font-weight: bold; }
+    .status-inactive { color: #666; }
+    .nowrap { white-space: nowrap; }
   </style>
 </head>
+
 <body>
   <h1>Scenario Management</h1>
-  <p>This page lists all phishing simulation scenarios.</p>
+  <p class="muted">场景来自数据库 scenarios 表；统计来自 events 表聚合。系统不保存账号密码。</p>
 
   <table>
-  <tr>
-    <th>ID</th>
-    <th>Name</th>
-    <th>Template</th>
-    <th>Status</th>
-    <th>Simulation Link</th>
-    <th>Visits</th>
-    <th>Submits</th>
-    <th>Submit Rate</th>
-    <th>Actions</th>
-  </tr>
+    <tr>
+      <th class="nowrap">ID</th>
+      <th>Name</th>
+      <th class="nowrap">Template</th>
+      <th class="nowrap">Status</th>
+      <th class="nowrap">Visits</th>
+      <th class="nowrap">Submits</th>
+      <th class="nowrap">Submit Rate</th>
+      <th class="nowrap">Simulation Link</th>
+      <th class="nowrap">Actions</th>
+    </tr>
 
-  {{if .Rows}}
     {{range .Rows}}
     <tr>
-      <td>{{.ID}}</td>
+      <td class="nowrap">{{.ID}}</td>
       <td>{{.Name}}</td>
-      <td>{{.Template}}</td>
-      <td>{{.Status}}</td>
-      <td><a href="{{.ViewURL}}">{{.ViewURL}}</a></td>
-      <td>{{.Visits}}</td>
-      <td>{{.Submits}}</td>
-      <td>{{printf "%.1f%%" .RatePct}}</td>
-      <td>
-        <a href="{{.ViewURL}}">View</a> |
-        <a href="#">{{.Action}}</a>
+      <td class="nowrap">{{.Template}}</td>
+
+      {{if eq .Status "Active"}}
+        <td class="nowrap status-active">Active</td>
+      {{else}}
+        <td class="nowrap status-inactive">Inactive</td>
+      {{end}}
+
+      <td class="nowrap">{{.Visits}}</td>
+      <td class="nowrap">{{.Submits}}</td>
+      <td class="nowrap">{{.SubmitRate}}</td>
+
+      <td class="nowrap"><a href="{{.Link}}">{{.Link}}</a></td>
+
+      <td class="nowrap">
+        <a href="{{.Link}}">View</a> |
+        <a href="{{.ActionLink}}">{{.ActionText}}</a>
       </td>
     </tr>
-    {{end}}
-  {{else}}
+    {{else}}
     <tr>
       <td colspan="9">No scenarios found.</td>
     </tr>
-  {{end}}
-</table>
-
+    {{end}}
+  </table>
 
   <p style="margin-top: 24px;">
     <a href="/admin">← Back to Admin Home</a>

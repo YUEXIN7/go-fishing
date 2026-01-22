@@ -1,56 +1,57 @@
 package handlers
 
 import (
+	"fmt"
 	"html/template"
 	"net/http"
 	"strconv"
 )
 
-var scenariosTmpl = template.Must(
-	template.ParseFiles("web/templates/admin/scenarios.html"),
-)
+// 后台场景页模板
+var scenariosTmpl = template.Must(template.ParseFiles("web/templates/admin/scenarios.html"))
 
+// 用于模板渲染的一行数据（把 DB 场景 + 统计拼一起）
 type scenarioRow struct {
-	ID       int
-	Name     string
-	Template string
-	Status   string
-	ViewURL  string
-	Action   string
+	ID         int
+	Name       string
+	Template   string
+	Status     string
+	Visits     int
+	Submits    int
+	SubmitRate string
 
-	Visits  int
-	Submits int
-	RatePct float64
+	Link string
+
+	ActionText string
+	ActionLink string
 }
 
+// ScenarioList：后台场景列表（从 DB 读取 scenarios 表）
 func ScenarioList(w http.ResponseWriter, r *http.Request) {
-	scenarios := []struct {
-		ID       int
-		Name     string
-		Template string
-		Active   bool
-	}{
-		{1, "Internal Portal Login Test", "Login Page", true},
-		{2, "Prize Campaign Simulation", "Form Page", false},
+	// 1) 读场景配置（来自 scenarios 表）
+	scs, err := eventStore.ListScenarios()
+	if err != nil {
+		http.Error(w, "加载场景失败（ListScenarios）", http.StatusInternalServerError)
+		return
 	}
 
+	// 2) 读统计（来自 events 表聚合）
 	statsMap := eventStore.StatsByScenario()
 
-	rows := make([]scenarioRow, 0, len(scenarios))
-	for _, sc := range scenarios {
+	rows := make([]scenarioRow, 0, len(scs))
+	for _, sc := range scs {
+		sidStr := strconv.Itoa(sc.ID)
+
+		st := statsMap[sidStr] // 如果没有事件，st 就是零值（Visits/Submits=0）
+		rate := st.SubmitRate() * 100
+
 		status := "Inactive"
-		action := "Enable"
+		actionText := "Enable"
+		actionLink := "/admin/scenarios/enable?id=" + sidStr
 		if sc.Active {
 			status = "Active"
-			action = "Disable"
-		}
-
-		sid := strconv.Itoa(sc.ID)
-		st := statsMap[sid]
-
-		rate := 0.0
-		if st.Visits > 0 {
-			rate = float64(st.Submits) / float64(st.Visits) * 100
+			actionText = "Disable"
+			actionLink = "/admin/scenarios/disable?id=" + sidStr
 		}
 
 		rows = append(rows, scenarioRow{
@@ -58,11 +59,15 @@ func ScenarioList(w http.ResponseWriter, r *http.Request) {
 			Name:     sc.Name,
 			Template: sc.Template,
 			Status:   status,
-			ViewURL:  "/ph/s/" + sid,
-			Action:   action,
-			Visits:   st.Visits,
-			Submits:  st.Submits,
-			RatePct:  rate,
+
+			Visits:     st.Visits,
+			Submits:    st.Submits,
+			SubmitRate: fmt.Sprintf("%.1f%%", rate),
+
+			Link: "/ph/s/" + sidStr,
+
+			ActionText: actionText,
+			ActionLink: actionLink,
 		})
 	}
 
@@ -73,6 +78,41 @@ func ScenarioList(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
 	_ = scenariosTmpl.Execute(w, data)
+}
+
+// ScenarioEnable：启用场景（最小实现：GET + redirect）
+// 说明：更规范的做法是 POST，这里先用最小可跑方案。
+func ScenarioEnable(w http.ResponseWriter, r *http.Request) {
+	id, ok := mustQueryInt(r, "id")
+	if !ok {
+		http.Error(w, "参数 id 不合法", http.StatusBadRequest)
+		return
+	}
+	_ = eventStore.SetScenarioActive(id, true)
+	http.Redirect(w, r, "/admin/scenarios", http.StatusSeeOther)
+}
+
+// ScenarioDisable：停用场景（最小实现：GET + redirect）
+func ScenarioDisable(w http.ResponseWriter, r *http.Request) {
+	id, ok := mustQueryInt(r, "id")
+	if !ok {
+		http.Error(w, "参数 id 不合法", http.StatusBadRequest)
+		return
+	}
+	_ = eventStore.SetScenarioActive(id, false)
+	http.Redirect(w, r, "/admin/scenarios", http.StatusSeeOther)
+}
+
+// mustQueryInt：读取 query 参数并转 int（失败返回 false）
+func mustQueryInt(r *http.Request, key string) (int, bool) {
+	v := r.URL.Query().Get(key)
+	if v == "" {
+		return 0, false
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return 0, false
+	}
+	return n, true
 }

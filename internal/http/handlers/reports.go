@@ -1,139 +1,319 @@
-<!doctype html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <title>Reports - Admin</title>
+package handlers
 
-  <style>
-    body {
-      font-family: sans-serif;
-      padding: 24px;
-    }
+import (
+	"html/template"
+	"net/http"
+	"sort"
+	"strconv"
+	"time"
 
-    h1, h2 {
-      margin-top: 0;
-    }
+	"phishing_simulation/internal/detection"
+	"phishing_simulation/internal/telemetry"
+)
 
-    table {
-      border-collapse: collapse;
-      width: 100%;
-      margin-top: 16px;
-    }
+var reportsTmpl = template.Must(
+	template.ParseFiles("web/templates/admin/reports.html"),
+)
 
-    th, td {
-      border: 1px solid #ccc;
-      padding: 8px;
-      text-align: left;
-      vertical-align: top;
-    }
+type reportRow struct {
+	ScenarioID     string
+	ScenarioName   string
+	Visits         int
+	Submits        int
+	EducationViews int
 
-    th {
-      background: #f4f4f4;
-    }
+	UniqueVisits         int
+	UniqueSubmits        int
+	UniqueEducationViews int
 
-    .muted {
-      color: #666;
-      font-size: 14px;
-    }
+	RatePct    float64 // submits / visits
+	EduRatePct float64 // education_views / submits
+}
 
-    .risk {
-      white-space: nowrap;
-      font-weight: bold;
-    }
+type reportSummary struct {
+	TotalVisits         int
+	TotalSubmits        int
+	TotalEducationViews int
+	OverallSubmitRate   float64
+	OverallEduRate      float64
 
-    .findings {
-      max-width: 900px;
-      word-break: break-word;
-    }
+	UniqueVisitors         int
+	UniqueSubmitters       int
+	UniqueEducationViewers int
 
-    ul {
-      margin: 0;
-      padding-left: 18px;
-    }
+	ScenariosCount  int
+	ActiveScenarios int
 
-    a {
-      color: #0366d6;
-      text-decoration: none;
-    }
-  </style>
-</head>
+	TopSubmitRate []reportRow
+	TopRisk       []detection.ScenarioAlert
 
-<body>
+	MaxRiskScore  int
+	RiskLevel     string // LOW / MEDIUM / HIGH / CRITICAL
+	RiskLabel     string // Low / Medium / High / Critical
+	ExecutiveNote string
+}
 
-<h1>Reports</h1>
-<p class="muted">
-  This page shows aggregated events (visit/submit). No credentials are stored.
-</p>
+func ReportsPage(w http.ResponseWriter, r *http.Request) {
+	rangeKey, since := parseRange(r)
 
-<!-- ===================== -->
-<!-- Aggregated Statistics -->
-<!-- ===================== -->
+	// scenario name + active
+	scenarioNames := make(map[string]string)
+	activeCount := 0
+	if scenarios, err := eventStore.ListScenarios(); err == nil {
+		for _, s := range scenarios {
+			scenarioNames[strconv.Itoa(s.ID)] = s.Name
+			if s.Active {
+				activeCount++
+			}
+		}
+	}
 
-<table>
-  <tr>
-    <th>Scenario ID</th>
-    <th>Visits</th>
-    <th>Submits</th>
-    <th>Submit Rate</th>
-  </tr>
+	// events (range filtered)
+	allEvents := eventStore.List()
+	events := make([]telemetry.Event, 0, len(allEvents))
+	for _, e := range allEvents {
+		if since.IsZero() || e.Time.After(since) {
+			events = append(events, e)
+		}
+	}
 
-  {{range .Rows}}
-  <tr>
-    <td>{{.ScenarioID}}</td>
-    <td>{{.Visits}}</td>
-    <td>{{.Submits}}</td>
-    <td>{{printf "%.1f" .RatePct}}%</td>
-  </tr>
-  {{else}}
-  <tr>
-    <td colspan="4">No data.</td>
-  </tr>
-  {{end}}
-</table>
+	// counts + unique (device-level): IPHash + UserAgent
+	statsMap := make(map[string]telemetry.Stats)
 
-<!-- ========== -->
-<!-- Detections -->
-<!-- ========== -->
+	uv := make(map[string]map[string]struct{}) // scenario -> unique_key set (visit)
+	us := make(map[string]map[string]struct{}) // scenario -> unique_key set (submit)
+	ue := make(map[string]map[string]struct{}) // scenario -> unique_key set (education)
 
-<h2 style="margin-top:32px;">Detections</h2>
-<p class="muted">
-  Explainable rule-based findings and risk scores.
-</p>
+	gv := make(map[string]struct{})
+	gs := make(map[string]struct{})
+	ge := make(map[string]struct{})
 
-<table>
-  <tr>
-    <th>Scenario ID</th>
-    <th>Risk</th>
-    <th>Findings</th>
-  </tr>
+	uniqueKey := func(e telemetry.Event) string {
+		// 设备级去重：匿名 IPHash + UA
+		return e.IPHash + "|" + e.UserAgent
+	}
 
-  {{if .Alerts}}
-    {{range .Alerts}}
-    <tr>
-      <td>{{.ScenarioID}}</td>
-      <td class="risk">{{.RiskScore}}/100</td>
-      <td class="findings">
-        <ul>
-          {{range .Findings}}
-            <li>
-              <b>{{.RuleID}}</b> ({{.Weight}}):
-              {{.Message}}
-            </li>
-          {{end}}
-        </ul>
-      </td>
-    </tr>
-    {{end}}
-  {{else}}
-    <tr>
-      <td colspan="3">No detections yet.</td>
-    </tr>
-  {{end}}
-</table>
+	for _, e := range events {
+		st := statsMap[e.ScenarioID]
+		st.ScenarioID = e.ScenarioID
 
-<p style="margin-top: 24px;">
-  <a href="/admin">← Back to Admin Home</a>
-</p>
+		k := uniqueKey(e)
 
-</body>
-</html>
+		switch e.Type {
+		case telemetry.EventVisit:
+			st.Visits++
+			if uv[e.ScenarioID] == nil {
+				uv[e.ScenarioID] = make(map[string]struct{})
+			}
+			uv[e.ScenarioID][k] = struct{}{}
+			gv[k] = struct{}{}
+
+		case telemetry.EventSubmit:
+			st.Submits++
+			if us[e.ScenarioID] == nil {
+				us[e.ScenarioID] = make(map[string]struct{})
+			}
+			us[e.ScenarioID][k] = struct{}{}
+			gs[k] = struct{}{}
+
+		case telemetry.EventEducationView:
+			st.EducationViews++
+			if ue[e.ScenarioID] == nil {
+				ue[e.ScenarioID] = make(map[string]struct{})
+			}
+			ue[e.ScenarioID][k] = struct{}{}
+			ge[k] = struct{}{}
+		}
+
+		statsMap[e.ScenarioID] = st
+	}
+
+	// rows + totals
+	rows := make([]reportRow, 0, len(statsMap))
+	totalVisits, totalSubmits, totalEdu := 0, 0, 0
+
+	for _, s := range statsMap {
+		eduRate := 0.0
+		if s.Submits > 0 {
+			eduRate = float64(s.EducationViews) / float64(s.Submits) * 100
+		}
+
+		uVisits := 0
+		if uv[s.ScenarioID] != nil {
+			uVisits = len(uv[s.ScenarioID])
+		}
+		uSubmits := 0
+		if us[s.ScenarioID] != nil {
+			uSubmits = len(us[s.ScenarioID])
+		}
+		uEdu := 0
+		if ue[s.ScenarioID] != nil {
+			uEdu = len(ue[s.ScenarioID])
+		}
+
+		rows = append(rows, reportRow{
+			ScenarioID:     s.ScenarioID,
+			ScenarioName:   scenarioNames[s.ScenarioID],
+			Visits:         s.Visits,
+			Submits:        s.Submits,
+			EducationViews: s.EducationViews,
+
+			UniqueVisits:         uVisits,
+			UniqueSubmits:        uSubmits,
+			UniqueEducationViews: uEdu,
+
+			RatePct:    s.SubmitRate() * 100,
+			EduRatePct: eduRate,
+		})
+
+		totalVisits += s.Visits
+		totalSubmits += s.Submits
+		totalEdu += s.EducationViews
+	}
+
+	sort.Slice(rows, func(i, j int) bool { return rows[i].ScenarioID < rows[j].ScenarioID })
+
+	// detections
+	engine := detection.NewDefaultEngine()
+	alerts := engine.Analyze(events, time.Now())
+
+	overallSubmit := 0.0
+	if totalVisits > 0 {
+		overallSubmit = float64(totalSubmits) / float64(totalVisits) * 100
+	}
+	overallEdu := 0.0
+	if totalSubmits > 0 {
+		overallEdu = float64(totalEdu) / float64(totalSubmits) * 100
+	}
+
+	topSubmit := append([]reportRow(nil), rows...)
+	sort.Slice(topSubmit, func(i, j int) bool { return topSubmit[i].RatePct > topSubmit[j].RatePct })
+	if len(topSubmit) > 3 {
+		topSubmit = topSubmit[:3]
+	}
+
+	topRisk := append([]detection.ScenarioAlert(nil), alerts...)
+	sort.Slice(topRisk, func(i, j int) bool { return topRisk[i].RiskScore > topRisk[j].RiskScore })
+	if len(topRisk) > 3 {
+		topRisk = topRisk[:3]
+	}
+
+	maxRisk := 0
+	for _, a := range alerts {
+		if a.RiskScore > maxRisk {
+			maxRisk = a.RiskScore
+		}
+	}
+	riskLevel, riskLabel := riskBucket(maxRisk)
+
+	note := buildExecutiveNote(
+		rangeKey,
+		totalVisits,
+		totalSubmits,
+		overallSubmit,
+		overallEdu,
+		maxRisk,
+		riskLabel,
+		len(gv),
+		len(gs),
+		len(ge),
+	)
+
+	summary := reportSummary{
+		TotalVisits:         totalVisits,
+		TotalSubmits:        totalSubmits,
+		TotalEducationViews: totalEdu,
+		OverallSubmitRate:   overallSubmit,
+		OverallEduRate:      overallEdu,
+
+		UniqueVisitors:         len(gv),
+		UniqueSubmitters:       len(gs),
+		UniqueEducationViewers: len(ge),
+
+		ScenariosCount:  len(scenarioNames),
+		ActiveScenarios: activeCount,
+
+		TopSubmitRate: topSubmit,
+		TopRisk:       topRisk,
+
+		MaxRiskScore:  maxRisk,
+		RiskLevel:     riskLevel,
+		RiskLabel:     riskLabel,
+		ExecutiveNote: note,
+	}
+
+	data := struct {
+		Range         string
+		Rows          []reportRow
+		Alerts        []detection.ScenarioAlert
+		ScenarioNames map[string]string
+		Summary       reportSummary
+	}{
+		Range:         rangeKey,
+		Rows:          rows,
+		Alerts:        alerts,
+		ScenarioNames: scenarioNames,
+		Summary:       summary,
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_ = reportsTmpl.Execute(w, data)
+}
+
+// riskBucket：风险分桶（英文标签）
+func riskBucket(score int) (level string, label string) {
+	switch {
+	case score >= 80:
+		return "CRITICAL", "Critical"
+	case score >= 60:
+		return "HIGH", "High"
+	case score >= 30:
+		return "MEDIUM", "Medium"
+	default:
+		return "LOW", "Low"
+	}
+}
+
+func buildExecutiveNote(
+	rangeKey string,
+	visits, submits int,
+	submitRate, eduRate float64,
+	maxRisk int,
+	riskLabel string,
+	uVisitors, uSubmitters, uEduViewers int,
+) string {
+	if visits == 0 {
+		return "No activity detected in the selected time range."
+	}
+
+	return "Range " + rangeKey +
+		": " + strconv.Itoa(visits) + " visits (" + strconv.Itoa(uVisitors) + " unique), " +
+		strconv.Itoa(submits) + " submits (" + strconv.Itoa(uSubmitters) + " unique) " +
+		"(submit rate " + formatPct(submitRate) + "), education conversion " +
+		formatPct(eduRate) + " (" + strconv.Itoa(uEduViewers) + " unique viewers), max risk " +
+		strconv.Itoa(maxRisk) + "/100 (" + riskLabel + ")."
+}
+
+func formatPct(v float64) string {
+	x := int(v*10 + 0.5)
+	return strconv.Itoa(x/10) + "." + strconv.Itoa(x%10) + "%"
+}
+
+func parseRange(r *http.Request) (string, time.Time) {
+	key := r.URL.Query().Get("range")
+	now := time.Now()
+
+	switch key {
+	case "1h":
+		return "1h", now.Add(-1*time.Hour)
+	case "24h":
+		return "24h", now.Add(-24*time.Hour)
+	case "7d":
+		return "7d", now.Add(-7*24*time.Hour)
+	case "all", "":
+		return "all", time.Time{}
+	default:
+		return "all", time.Time{}
+	}
+}

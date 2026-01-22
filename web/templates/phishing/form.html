@@ -1,0 +1,26 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Form - Simulation</title>
+  <style>
+    body { font-family: sans-serif; padding: 24px; }
+    .box { max-width: 420px; border: 1px solid #ddd; padding: 16px; border-radius: 8px; }
+    input { width: 100%; padding: 10px; margin: 8px 0; }
+    button { padding: 10px 14px; }
+    .muted { color: #666; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h2>Campaign Registration</h2>
+    <p class="muted">Scenario ID: {{.ScenarioID}}</p>
+    <form method="POST">
+      <input name="email" placeholder="Email">
+      <input name="code" placeholder="Invite Code">
+      <button type="submit">Submit</button>
+    </form>
+    <p class="muted">Training only. No credentials are stored.</p>
+  </div>
+</body>
+</html>
