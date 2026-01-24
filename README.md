@@ -68,47 +68,48 @@ Designed for **security awareness training, user behavior telemetry, and managem
 ## 🏗️ Project Structure Overview
 
 .
-├── cmd
-│   └── server
-│       └── main.go
-├── data
-│   ├── phishing.db
-│   ├── phishing.db-shm
-│   └── phishing.db-wal
+├── cmd/
+│   └── server/
+│       └── main.go
+├── data/
+│   ├── phishing.db
+│   ├── phishing.db-shm
+│   └── phishing.db-wal
 ├── go.mod
 ├── go.sum
-├── internal
-│   ├── detection
-│   │   └── engine.go
-│   ├── http
-│   │   ├── handlers
-│   │   │   ├── admin.go
-│   │   │   ├── phishing.go
-│   │   │   ├── reports.go
-│   │   │   ├── reports_csv.go
-│   │   │   ├── scenarios.go
-│   │   │   ├── store.go
-│   │   │   └── training.go
-│   │   └── router.go
-│   └── telemetry
-│       ├── events.go
-│       ├── scenarios.go
-│       ├── store.go
-│       ├── store_mem.go
-│       └── store_sqlite.go
-├── scripts
-│   └── generate_traffic.go
-└── web
-    └── templates
-        ├── admin
-        │   ├── home.html
-        │   ├── reports.html
-        │   └── scenarios.html
-        ├── phishing
-        │   ├── form.html
-        │   └── login.html
-        └── training
+├── internal/
+│   ├── detection/
+│   │   └── engine.go
+│   ├── http/
+│   │   ├── handlers/
+│   │   │   ├── admin.go
+│   │   │   ├── phishing.go
+│   │   │   ├── reports.go
+│   │   │   ├── reports_csv.go
+│   │   │   ├── scenarios.go
+│   │   │   ├── store.go
+│   │   │   └── training.go
+│   │   └── router.go
+│   └── telemetry/
+│       ├── events.go
+│       ├── scenarios.go
+│       ├── store.go
+│       ├── store_mem.go
+│       └── store_sqlite.go
+├── scripts/
+│   └── generate_traffic.go
+└── web/
+    └── templates/
+        ├── admin/
+        │   ├── home.html
+        │   ├── reports.html
+        │   └── scenarios.html
+        ├── phishing/
+        │   ├── form.html
+        │   └── login.html
+        └── training/
             └── awareness.html
+
 
 Server starts at:http://localhost:8080
 This simulates:
