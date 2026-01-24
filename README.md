@@ -67,6 +67,9 @@ Designed for **security awareness training, user behavior telemetry, and managem
 
 ## 🏗️ Project Structure Overview
 
+## 🏗️ Project Structure Overview
+
+```text
 .
 ├── cmd/
 │   └── server/
@@ -109,6 +112,7 @@ Designed for **security awareness training, user behavior telemetry, and managem
         │   └── login.html
         └── training/
             └── awareness.html
+
 
 
 Server starts at:http://localhost:8080
